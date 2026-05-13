@@ -6,7 +6,7 @@
 </div>
 
 > [!CAUTION]
-> **Note 1:** Very experimental, I just wanted to explore what it would take for it to work with am esp32. Still has bugs probably you'd need to fix to gain full functionality. I am working on something else, might get back to this in future.
+> **Note 1:** Very experimental, I just wanted to explore what it would take for it to work with an esp32. Still has bugs probably you'd need to fix to gain full functionality. I am working on something else, might get back to this in future.
 > 
 > **Note 2:** I have removed can bus stuff, coz I was not using any gripper.
 
