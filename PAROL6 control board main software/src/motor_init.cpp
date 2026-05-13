@@ -36,7 +36,6 @@ void Init_Joint_1(struct MotorStruct *Joint__)
     Joint__->LIMIT = LIMIT6;
     Joint__->DIR = DIR1;
     Joint__->STEP = PUL1;
-    Joint__->SELECT = SELECT1;
     Joint__->driver_chip_on_board = 0;
     Joint__->direction_reversed = 1;
     Joint__->irun = 16;
@@ -78,7 +77,6 @@ void Init_Joint_2(struct MotorStruct *Joint__)
     Joint__->LIMIT = LIMIT2;
     Joint__->DIR = DIR6;
     Joint__->STEP = PUL6;
-    Joint__->SELECT = SELECT6;
     Joint__->driver_chip_on_board = 0;
     Joint__->direction_reversed = 0;
     Joint__->irun = 16;
@@ -120,7 +118,6 @@ void Init_Joint_3(struct MotorStruct *Joint__)
     Joint__->LIMIT = LIMIT3;
     Joint__->DIR = DIR5;
     Joint__->STEP = PUL5;
-    Joint__->SELECT = SELECT5;
     Joint__->driver_chip_on_board = 0;
     Joint__->direction_reversed = 1;
     Joint__->irun = 16;
@@ -163,7 +160,6 @@ void Init_Joint_4(struct MotorStruct *Joint__)
     Joint__->LIMIT = LIMIT4;
     Joint__->DIR = DIR4;
     Joint__->STEP = PUL4;
-    Joint__->SELECT = SELECT4;
     Joint__->driver_chip_on_board = 0;
     Joint__->direction_reversed = 0;
     Joint__->irun = 16;
@@ -205,7 +201,6 @@ void Init_Joint_5(struct MotorStruct *Joint__)
     Joint__->LIMIT = LIMIT5;
     Joint__->DIR = DIR2;
     Joint__->STEP = PUL2;
-    Joint__->SELECT = SELECT2;
     Joint__->driver_chip_on_board = 0;
     Joint__->direction_reversed = 0;
     Joint__->irun = 16;
@@ -247,7 +242,6 @@ void Init_Joint_6(struct MotorStruct *Joint__)
     Joint__->LIMIT = LIMIT1;
     Joint__->DIR = DIR3;
     Joint__->STEP = PUL3;
-    Joint__->SELECT = SELECT3;
     Joint__->driver_chip_on_board = 0;
     Joint__->direction_reversed = 1;
     Joint__->irun = 16;

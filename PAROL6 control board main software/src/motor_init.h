@@ -11,7 +11,6 @@
 #define MOTOR_INIT
 
 #include "structs.h"
-#include "hw_init.h"
 #include "common.h"
 #include "iodefs.h"
 #include "constants.h"

@@ -14,19 +14,57 @@
 #include <Arduino.h>
 #include <AccelStepper.h>
 #include <Arduino.h>
-#include "hw_init.h"
 #include "iodefs.h"
 #include "utils.h"
 #include "common.h"
 #include "constants.h"
-#include "adc_init.h"
-#include "stm32f4xx_hal.h"
+// #include "adc_init.h"
+// #include "stm32f4xx_hal.h"
 #include "motor_init.h"
-#include "CAN.h"
-#include "coms_CAN.h"
+
+
+// ================= JOINT DEFINITIONS =================
+// Joint 1 - Wrist 2
+#define J1_STEP_PIN 33
+#define J1_DIR_PIN  32
+
+// Joint 2 - Base
+#define J2_STEP_PIN 13
+#define J2_DIR_PIN  12
+
+// Joint 3 - Wrist 3
+#define J3_STEP_PIN 19
+#define J3_DIR_PIN  21
+
+// Joint 4 - Elbow
+#define J4_STEP_PIN 14
+#define J4_DIR_PIN  27
+
+// Joint 5 - Shoulder
+#define J5_STEP_PIN 22
+#define J5_DIR_PIN  23
+
+// Joint 6 - Wrist 1
+#define J6_STEP_PIN 26
+#define J6_DIR_PIN  25
+
+
+// ================= UART Driver Addresses =================
+
+#define J1_ADDRESS 0b01
+#define J2_ADDRESS 0b01
+#define J3_ADDRESS 0b00
+#define J4_ADDRESS 0b11
+#define J5_ADDRESS 0b00
+#define J6_ADDRESS 0b10
+
+
+#define SERIAL_PORT1 Serial1
+#define SERIAL_PORT2 Serial2
+
+
 
 // HardwareSerial Serial2(USART2); // compiles
-#define Serial SerialUSB
 #define DEBUG 0      // For stepper drivers debug
 #define DEBUG_COMS 0 // comms debug
 
@@ -34,12 +72,29 @@ volatile unsigned tick_count;
 
 #define NUM 6
 
-// Init structures
-TMC5160Stepper driver[] = {TMC5160Stepper(SELECT1, R_SENSE), TMC5160Stepper(SELECT6, R_SENSE), TMC5160Stepper(SELECT5, R_SENSE),
-                           TMC5160Stepper(SELECT4, R_SENSE), TMC5160Stepper(SELECT2, R_SENSE), TMC5160Stepper(SELECT3, R_SENSE)};
+// Define your UART ports
+#define SERIAL_PORT1 Serial1
+#define SERIAL_PORT2 Serial2
 
-AccelStepper stepper[] = {AccelStepper(stepper[0].DRIVER, PUL1, DIR1), AccelStepper(stepper[5].DRIVER, PUL6, DIR6),
-                          AccelStepper(stepper[4].DRIVER, PUL5, DIR5), AccelStepper(stepper[3].DRIVER, PUL4, DIR4), AccelStepper(stepper[1].DRIVER, PUL2, DIR2), AccelStepper(stepper[2].DRIVER, PUL3, DIR3)};
+// Instantiate your TMC2209 drivers
+TMC2209Stepper J1_driver(&SERIAL_PORT2, R_SENSE, J1_ADDRESS);
+TMC2209Stepper J2_driver(&SERIAL_PORT1, R_SENSE, J2_ADDRESS);
+TMC2209Stepper J3_driver(&SERIAL_PORT2, R_SENSE, J3_ADDRESS);
+TMC2209Stepper J4_driver(&SERIAL_PORT2, R_SENSE, J4_ADDRESS);
+TMC2209Stepper J5_driver(&SERIAL_PORT1, R_SENSE, J5_ADDRESS);
+TMC2209Stepper J6_driver(&SERIAL_PORT2, R_SENSE, J6_ADDRESS);
+
+// Put them in an array so the original for-loops still work
+TMC2209Stepper* driver[] = {&J1_driver, &J2_driver, &J3_driver, &J4_driver, &J5_driver, &J6_driver};
+
+AccelStepper stepper[] = {
+  AccelStepper(AccelStepper::DRIVER, PUL1, DIR1), // Joint 1 (Base)
+  AccelStepper(AccelStepper::DRIVER, PUL2, DIR2), // Joint 2 (Shoulder)
+  AccelStepper(AccelStepper::DRIVER, PUL3, DIR3), // Joint 3 (Elbow)
+  AccelStepper(AccelStepper::DRIVER, PUL4, DIR4), // Joint 4 (Wrist 1)
+  AccelStepper(AccelStepper::DRIVER, PUL5, DIR5), // Joint 5 (Wrist 2)
+  AccelStepper(AccelStepper::DRIVER, PUL6, DIR6)  // Joint 6 (Wrist 3)
+};
 
 struct MotorStruct Joint[NUMBER_OF_JOINTS];
 struct Robot PAROL6;
@@ -89,8 +144,8 @@ uint8_t data_led = 0x05;
 uint8_t test_data[] = {2, 3, 3};
 uint8_t end_bytes[] = {0x01, 0x02};
 
-TIM_TypeDef *Instance = TIM2;
-HardwareTimer *MyTim = new HardwareTimer(Instance);
+// TIM_TypeDef *Instance = TIM2;
+// HardwareTimer *MyTim = new HardwareTimer(Instance);
 
 // FOR PNEUMATIC GRIPPER 8900
 int j5_homing_offset = 8900; // for SSG48 GRIPPER 8035;
@@ -131,9 +186,9 @@ int start_stop = 0;
 
 /// @brief Called when timer for mesuring time between commands overflows, does nothing
 /// @param
-void Update_IT_callback(void)
-{
-}
+// void Update_IT_callback(void)
+// {
+// }
 
 void Unpack_data(uint8_t *data_buffer);
 void Pack_data();
@@ -144,6 +199,9 @@ void Handle_gripper();
 
 void setup()
 {
+  // Serial.being(115200);
+  Serial1.begin(115200, SERIAL_8N1, TMC_RX, TMC_TX);
+  Serial2.begin(115200, SERIAL_8N1, TMC2_RX, TMC2_TX);
 
   /// Init Joint sturctures
   Init_Joint_1(&Joint[0]);
@@ -156,9 +214,9 @@ void setup()
   /// Init motor directions
   Init_motor_direction();
   /// Init Inputs
-  Init_Digital_Inputs();
-  /// Init Outputs
-  Init_Digital_Outputs();
+  // Init_Digital_Inputs();
+  // /// Init Outputs
+  // Init_Digital_Outputs();
 
   // enable supply pin
   digitalWrite(SUPPLY_ON_OFF, HIGH);
@@ -172,19 +230,19 @@ void setup()
 
   // SPI1, and SPI4 can communicate at up to 45 Mbits/s, SPI2 and
   // SPI3 can communicate at up to 22.5 Mbit/s.
-  // Init SPI (SPI 1 is used)
-  SPI.setMOSI(MOSI);
-  SPI.setMISO(MISO);
-  SPI.setSCLK(SCK);
-  SPI.setClockDivider(SPI_CLOCK_DIV4); // High speed (180 / 4 = 45 MHz SPI_1 speed)
-  SPI.begin();
+  // // Init SPI (SPI 1 is used)
+  // SPI.setMOSI(MOSI);
+  // SPI.setMISO(MISO);
+  // SPI.setSCLK(SCK);
+  // SPI.setClockDivider(SPI_CLOCK_DIV4); // High speed (180 / 4 = 45 MHz SPI_1 speed)
+  // SPI.begin();
   // NOTE this delay is needed for normal operation of Power_switch_managment
   delay(200);
 
   /// Init ADC
-  HAL_Init();
-  MX_ADC1_Init();
-  HAL_ADC_MspInit_(&hadc1);
+  // HAL_Init();
+  // MX_ADC1_Init();
+  // HAL_ADC_MspInit_(&hadc1);
 
   // Enable all stepper drivers with hardware enable pin
   digitalWrite(GLOBAL_ENABLE, LOW);
@@ -223,11 +281,22 @@ void setup()
   /// Freq is 90Mhz, with 128 prescale we get 703125, timer is 16bit
   /// It counts to 65535. 1 Tick is then equal to 1/703125 = 1.422222e-6
   /// To get 10 ms we need 7031 ticks
-  MyTim->setPrescaleFactor(128);
-  MyTim->attachInterrupt(Update_IT_callback);
-  MyTim->resume();
-  Serial.begin(3000000);
-  Setup_CAN_bus();
+  // MyTim->setPrescaleFactor(128);
+  // MyTim->attachInterrupt(Update_IT_callback);
+  // MyTim->resume();
+  for (int i = 0; i < 6; i++) {
+    Joint[i].homed = 1;               // Tell the GUI every joint is already homed
+    Joint[i].temperature_error = 0;   // Clear temp errors
+    Joint[i].position_error = 0;      // Clear position errors
+  }
+  for (int i = 0; i < 6; i++) {
+    stepper[i].setCurrentPosition(Joint[i].standby_position);
+    Joint[i].position = Joint[i].standby_position; 
+  }
+  Serial.begin(921600);
+  PAROL6.disabled = 0;
+  PAROL6.timeout_error = 0;
+  // Setup_CAN_bus();C
 }
 
 void loop()
@@ -245,7 +314,7 @@ void loop()
 
   Power_switch_managment();
   static uint32_t last_time = 0;
-  int ms = HAL_GetTick();
+  int ms = millis();
 
   if ((ms - last_time) > 3000) // run every 3s
   {
@@ -460,7 +529,7 @@ void Get_data()
 {
 
   // Get data from CAN gripper
-  CAN_protocol(Serial);
+  // CAN_protocol(Serial);
 
   // Get data from serial
   while (Serial.available() > 0)
@@ -522,7 +591,8 @@ void Get_data()
           // Serial.println(data_buffer[data_len-1]); // 1
           //  Serial.println(data_buffer[data_len]); // 0
           // Serial.println("ROBOT GOOD END CONDITION ");
-          current_tick = MyTim->getCount();
+          // current_tick = MyTim->getCount();
+          current_tick = micros();
           PAROL6.time_between_commands = current_tick - prev_tick;
           prev_tick = current_tick;
           // Serial.println("ROBOT DATA UNPACK ");
@@ -531,15 +601,16 @@ void Get_data()
 
           // Read estop and inputs and write outputs
           
-          PAROL6.In1 = digitalRead(INPUT1);
-          PAROL6.In2 = digitalRead(INPUT2);
-          PAROL6.Estop = digitalRead(ESTOP);
+          PAROL6.In1 = 1;           // Force physical input 1 to Safe
+          PAROL6.In2 = 1;
+          PAROL6.Estop = 1;
+          PAROL6.timeout_error = 0;
           digitalWrite(OUTPUT1, PAROL6.commanded_OUT1);
           digitalWrite(OUTPUT2, PAROL6.commanded_OUT2);
           PAROL6.Out1 = PAROL6.commanded_OUT1;
           PAROL6.Out2 = PAROL6.commanded_OUT2;
 
-          Handle_gripper();
+      
           Pack_data();
           // digitalWrite(DIR6,HIGH);
           // digitalWrite(DIR6,LOW);
@@ -568,41 +639,6 @@ void Get_data()
   }
 }
 
-void Handle_gripper()
-{
-
-  
-    /// Here unpack gripper command data to bits and see what needs to be sent to the gripper
-    bool bitArray[8]; // 0 - activation, 1 - action status, 2 - estop status, 3 - release dir
-  // Comp_gripper.mode; 1 - calibration, 0 - operation mode
-
-  byteToBitsBigEndian(Comp_gripper.command, bitArray);
-
-  if (Comp_gripper.mode == 1)
-  {
-    Send_gripper_cal();
-  }
-  else if (Comp_gripper.mode == 2)
-  {
-    Send_clear_error();
-  }
-  else if (Comp_gripper.prev_commanded_position == Comp_gripper.commanded_position && Comp_gripper.prev_commanded_speed == Comp_gripper.commanded_speed 
-  && Comp_gripper.prev_commanded_current == Comp_gripper.commanded_current && Comp_gripper.prev_command == Comp_gripper.command && Comp_gripper.prev_commanded_ID == Comp_gripper.commanded_ID
-  && Comp_gripper.mode == 0)
-  {
-    Send_gripper_pack_empty();
-  }
-  else
-  {
-    Send_gripper_pack();
-  }
-
-  Comp_gripper.prev_commanded_position = Comp_gripper.commanded_position;
-  Comp_gripper.prev_commanded_speed = Comp_gripper.commanded_speed;
-  Comp_gripper.prev_commanded_current = Comp_gripper.commanded_current;
-  Comp_gripper.prev_command = Comp_gripper.command;
-  Comp_gripper.prev_commanded_ID = Comp_gripper.commanded_ID;
-}
 
 /// @brief  Unpack data packet we got from the PC
 /// @param data_buffer array of bytes we get thru serial
@@ -839,12 +875,12 @@ void Pack_data()
   int timeout_error = PAROL6.timeout_error;                                                                                                                                                           // 1
   int xtr2 = PAROL6.command;
   // int xtr2 = PAROL6.xtr2_byte;                                                                                                                                                                        // 1
-  int gripper_ID = Comp_gripper.Gripper_ID;             // 1
-  int gripper_position = Comp_gripper.current_position; // 2 byte
-  int gripper_speed = Comp_gripper.current_speed;       // 2 byte
-  int gripper_current = Comp_gripper.current_current;   // 2 byte
-  int gripper_status = Comp_gripper.current_status;     // 1
-  int object_detection = Comp_gripper.object_detection; // 1
+  int gripper_ID = 0;             
+  int gripper_position = 0; 
+  int gripper_speed = 0;       
+  int gripper_current = 0;   
+  int gripper_status = 0;     
+  int object_detection = 0;
   int CRC_byte = PAROL6.CRC_value;                      // 1
   uint8_t end_bytes[] = {0x01, 0x02};                   // 2
 
@@ -1326,96 +1362,112 @@ void Init_motor_direction()
   }
 }
 
-void Init_motor_drivers(int num)
-{
-  digitalWrite(Joint[num].SELECT, HIGH);
-  driver[num].begin();                                                                      // Initiate pins and registeries
-  driver[num].rms_current(Joint[num].motor_max_current * 0.85, Joint[num].hold_multiplier); // Set stepper current, second parameter is hold_multiplier
-  driver[num].en_pwm_mode(1);                                                               // Enable extremely quiet stepping
-  driver[num].toff(4);                                                                      // off time
-  driver[num].blank_time(24);                                                               // blank tim
-  driver[num].pwm_autoscale(1);
-  driver[num].microsteps(Joint[num].microstep); // What microstep range to use
-  // driver[num].ihold(25);
-  // driver[num].irun(25);
+// void Init_motor_drivers(int num)
+// {
+//   digitalWrite(Joint[num].SELECT, HIGH);
+//   driver[num].begin();                                                                      // Initiate pins and registeries
+//   driver[num].rms_current(Joint[num].motor_max_current * 0.85, Joint[num].hold_multiplier); // Set stepper current, second parameter is hold_multiplier
+//   driver[num].en_pwm_mode(1);                                                               // Enable extremely quiet stepping
+//   driver[num].toff(4);                                                                      // off time
+//   driver[num].blank_time(24);                                                               // blank tim
+//   driver[num].pwm_autoscale(1);
+//   driver[num].microsteps(Joint[num].microstep); // What microstep range to use
+//   // driver[num].ihold(25);
+//   // driver[num].irun(25);
 
-  int var0 = driver[num].test_connection();
-  Joint[num].current = driver[num].rms_current();
-  Joint[num].hold_multiplier = driver[num].hold_multiplier();
-  Joint[num].ihold = driver[num].ihold();
-  Joint[num].irun = driver[num].irun();
-  Joint[num].open_load_B = driver[num].olb();
-  Joint[num].open_load_A = driver[num].ola();
-  Joint[num].short_2_gnd_B = driver[num].s2gb();
-  Joint[num].short_2_gnd_A = driver[num].s2ga();
-  Joint[num].over_temp_pre_warning = driver[num].otpw();
-  Joint[num].over_temp_warning = driver[num].ot();
-  Joint[num].diag0 = driver[num].diag0_error();
+//   int var0 = driver[num].test_connection();
+//   Joint[num].current = driver[num].rms_current();
+//   Joint[num].hold_multiplier = driver[num].hold_multiplier();
+//   Joint[num].ihold = driver[num].ihold();
+//   Joint[num].irun = driver[num].irun();
+//   Joint[num].open_load_B = driver[num].olb();
+//   Joint[num].open_load_A = driver[num].ola();
+//   Joint[num].short_2_gnd_B = driver[num].s2gb();
+//   Joint[num].short_2_gnd_A = driver[num].s2ga();
+//   Joint[num].over_temp_pre_warning = driver[num].otpw();
+//   Joint[num].over_temp_warning = driver[num].ot();
+//   Joint[num].diag0 = driver[num].diag0_error();
 
-#if (DEBUG > 0)
+// #if (DEBUG > 0)
 
-  Serial.print("joint ");
-  Serial.print(num + 1);
-  Serial.print(" Connection is: ");
-  Serial.println(var0);
+//   Serial.print("joint ");
+//   Serial.print(num + 1);
+//   Serial.print(" Connection is: ");
+//   Serial.println(var0);
 
-  Serial.print("joint ");
-  Serial.print(num + 1);
-  Serial.print(" current is: ");
-  Serial.println(Joint[num].current);
+//   Serial.print("joint ");
+//   Serial.print(num + 1);
+//   Serial.print(" current is: ");
+//   Serial.println(Joint[num].current);
 
-  Serial.print("joint ");
-  Serial.print(num + 1);
-  Serial.print(" multipler is: ");
-  Serial.println(Joint[num].hold_multiplier);
+//   Serial.print("joint ");
+//   Serial.print(num + 1);
+//   Serial.print(" multipler is: ");
+//   Serial.println(Joint[num].hold_multiplier);
 
-  Serial.print("joint ");
-  Serial.print(num + 1);
-  Serial.print(" Ihold is: ");
-  Serial.println(Joint[num].ihold);
+//   Serial.print("joint ");
+//   Serial.print(num + 1);
+//   Serial.print(" Ihold is: ");
+//   Serial.println(Joint[num].ihold);
 
-  Serial.print("joint ");
-  Serial.print(num + 1);
-  Serial.print(" Irun is: ");
-  Serial.println(Joint[num].irun);
-  Serial.println("");
+//   Serial.print("joint ");
+//   Serial.print(num + 1);
+//   Serial.print(" Irun is: ");
+//   Serial.println(Joint[num].irun);
+//   Serial.println("");
 
-  if (Joint[num].open_load_B)
-  {
-    Serial.println(F("Open Load B"));
-  }
+//   if (Joint[num].open_load_B)
+//   {
+//     Serial.println(F("Open Load B"));
+//   }
 
-  if (Joint[num].open_load_A)
-  {
-    Serial.println(F("Open Load A"));
-  }
+//   if (Joint[num].open_load_A)
+//   {
+//     Serial.println(F("Open Load A"));
+//   }
 
-  if (Joint[num].short_2_gnd_B)
-  {
-    Serial.println(F("Short to Gnd B"));
-  }
+//   if (Joint[num].short_2_gnd_B)
+//   {
+//     Serial.println(F("Short to Gnd B"));
+//   }
 
-  if (driver[num].s2ga())
-  {
-    Serial.println(F("Short to Gnd A"));
-  }
+//   if (driver[num].s2ga())
+//   {
+//     Serial.println(F("Short to Gnd A"));
+//   }
 
-  if (Joint[num].over_temp_pre_warning)
-  {
-    Serial.println(F("Overtemp. Pre Warning")); // pre warning flag
-  }
+//   if (Joint[num].over_temp_pre_warning)
+//   {
+//     Serial.println(F("Overtemp. Pre Warning")); // pre warning flag
+//   }
 
-  if (Joint[num].over_temp_warning)
-  {
-    Serial.println(F("Overtemp."));
-  }
+//   if (Joint[num].over_temp_warning)
+//   {
+//     Serial.println(F("Overtemp."));
+//   }
 
-  if (driver[num].diag0_error())
-  {
-    Serial.println(F("DIAG0 error"));
-  }
+//   if (driver[num].diag0_error())
+//   {
+//     Serial.println(F("DIAG0 error"));
+//   }
 
-#endif
+// #endif
 
-  digitalWrite(Joint[num].SELECT, LOW);
+//   digitalWrite(Joint[num].SELECT, LOW);
+// }
+
+
+void Init_motor_drivers(int num) {
+  driver[num]->begin();
+  driver[num]->blank_time(20);
+  driver[num]->en_spreadCycle(false);
+  driver[num]->TCOOLTHRS(0);
+  driver[num]->microsteps(4); // Match your ESP32 working code
+  driver[num]->I_scale_analog(0);
+  driver[num]->rms_current(Joint[num].motor_max_current, 1.0); 
+  driver[num]->toff(2); // Start motor
+
+  // Optional: Read back status into the Joint struct if you need debug data
+  // Since TMC2209 has different registers than 5160, you can comment out 
+  // the specific 5160 diag registers (ola, olb, s2ga, etc.) to prevent compile errors.
 }

@@ -26,26 +26,6 @@ void Turn_off_24V(void)
   digitalWrite(SUPPLY_ON_OFF, LOW);
 }
 
-/**
- * Inits Ticker
- * Inputs are Timer instance, tick frequency and callback function
- * @param[in] Instance
- * @param[in] frequency
- * @param[in] void (*int_callback)()
- */
-void Ticker_init(TIM_TypeDef *Instance, int frequency, void (*int_callback)())
-{
-
-  HardwareTimer *MyTim = new HardwareTimer(Instance);
-  MyTim->setOverflow(frequency, HERTZ_FORMAT);
-  MyTim->attachInterrupt((*int_callback));
-  MyTim->resume();
-}
-
-void Init_tick_1us()
-{
-  Ticker_init(TIM3, 1000000, tick_1us);
-}
 
 void tick_1us()
 {
@@ -76,7 +56,7 @@ void Power_switch_managment()
 {
   static uint32_t previous_milis = 0;
   static uint32_t turn_off_flag = 0;
-  uint32_t current_milis = HAL_GetTick();
+  uint32_t current_milis = millis();
 
   if (current_milis - previous_milis >= 50)
   {

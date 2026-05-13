@@ -13,14 +13,13 @@
 #include <Arduino.h>
 #include <stdio.h>
 #include "iodefs.h"
-#include "hw_init.h"
 #include <SPI.h>
 #include "constants.h"
 
 //extern volatile uint32_t counter_1us = 0;
 
 int JOINT(int joint__);
-void Ticker_init(TIM_TypeDef *Instance, int frequency,  void (*int_callback)());
+
 void Turn_on_24V(void);
 void Turn_off_24V(void);
 void Power_switch_managment();
